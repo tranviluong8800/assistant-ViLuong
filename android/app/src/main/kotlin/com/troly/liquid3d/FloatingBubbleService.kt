@@ -15,6 +15,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.LinearInterpolator
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 class FloatingBubbleService : Service() {
@@ -117,7 +118,7 @@ class FloatingBubbleService : Service() {
                     MotionEvent.ACTION_MOVE -> {
                         val dx = (event.rawX - initialTouchX).toInt()
                         val dy = (event.rawY - initialTouchY).toInt()
-                        if (kotlin.math.abs(dx) > 10 || kotlin.math.abs(dy) > 10) moved = true
+                        if (abs(dx) > 10 || abs(dy) > 10) moved = true
                         lp.x = initialX + dx
                         lp.y = initialY + dy
                         windowManager?.updateViewLayout(this, lp)
