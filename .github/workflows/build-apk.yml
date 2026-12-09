@@ -37,17 +37,49 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Enforce Gradle 9.6.0, Java 17, ProGuard optimize & manifest permissions
+      - name: Enforce Gradle 9.6.0, Java 17, Fix AGP Plugin & ProGuard
         run: |
           grep -q "gradle-9.6.0-bin.zip" android/gradle/wrapper/gradle-wrapper.properties
           ! grep -qE "gradle-8\.7|gradle-9\.8\.2" android/gradle/wrapper/gradle-wrapper.properties
+
+          # Đảm bảo pluginManagement trong settings.gradle có google() và gradlePluginPortal()
+          if [ -f android/settings.gradle ]; then
+            if ! grep -q "pluginManagement" android/settings.gradle; then
+              printf "pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }\n}\n\n" | cat - android/settings.gradle > /tmp/settings.gradle && mv /tmp/settings.gradle android/settings.gradle
+            fi
+          fi
+
+          # Đảm bảo android/build.gradle khai báo đúng plugin com.android.application kèm version và repositories
+          if head -n 5 android/build.gradle | grep -q "com.android.application"; then
+            cat << 'EOF' > android/build.gradle
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+              id 'com.android.library' version '8.7.3' apply false
+              id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+          }
+
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          task clean(type: Delete) {
+              delete rootProject.buildDir
+          }
+          EOF
+          fi
+
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g"
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i 's/getDefaultProguardFile("proguard-android.txt")/getDefaultProguardFile("proguard-android-optimize.txt")/g'
           find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) | xargs -r sed -i 's/VERSION_21/VERSION_17/g'
+
           if grep -rn "proguard-android\.txt" android/; then
             echo "Found forbidden proguard-android.txt in android/"
             exit 1
           fi
+
           grep -q "android.permission.RECORD_AUDIO" android/app/src/main/AndroidManifest.xml
           grep -q "AssistantForegroundService" android/app/src/main/AndroidManifest.xml
           test -f android/app/src/main/assets/public/index.html
@@ -64,3 +96,4 @@ jobs:
           name: TroLyLiquid3D-Capacitor-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+          
