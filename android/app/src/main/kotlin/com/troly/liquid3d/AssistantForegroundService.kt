@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
@@ -31,6 +32,7 @@ class AssistantForegroundService : Service() {
     companion object {
         const val CHANNEL_ID = "troly_247_channel"
         const val NOTIF_ID = 3001
+        const val KEY_HOTWORD_ENABLED = "hotword_enabled"
         const val ACTION_UPDATE_CONFIG = "com.troly.liquid3d.UPDATE_HOTWORD"
         const val ACTION_START_HOTWORD = "com.troly.liquid3d.START_HOTWORD"
         const val ACTION_STOP_HOTWORD = "com.troly.liquid3d.STOP_HOTWORD"
@@ -42,6 +44,27 @@ class AssistantForegroundService : Service() {
         var eventCallback: ((String, Map<String, Any?>) -> Unit)? = null
         var isRunning = false
         var isHotwordActive = false
+
+        fun isHotwordEnabledPref(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(NativeTtsEngine.PREFS_NAME, Context.MODE_PRIVATE)
+            return if (prefs.contains(KEY_HOTWORD_ENABLED)) {
+                prefs.getBoolean(KEY_HOTWORD_ENABLED, false)
+            } else {
+                prefs.getBoolean(AssistantQuickSettingsTileService.KEY_ASSISTANT_TILE_ENABLED, false)
+            }
+        }
+
+        fun setHotwordEnabledPref(context: Context, enabled: Boolean, syncTile: Boolean = true) {
+            val prefs = context.getSharedPreferences(NativeTtsEngine.PREFS_NAME, Context.MODE_PRIVATE)
+            val editor = prefs.edit().putBoolean(KEY_HOTWORD_ENABLED, enabled)
+            if (syncTile) {
+                editor.putBoolean(AssistantQuickSettingsTileService.KEY_ASSISTANT_TILE_ENABLED, enabled)
+            }
+            editor.apply()
+            if (syncTile) {
+                AssistantQuickSettingsTileService.refreshTile(context)
+            }
+        }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -53,6 +76,8 @@ class AssistantForegroundService : Service() {
     private var pausedForForegroundSpeech = false
     private var restartRunnable: Runnable? = null
     private var lastHotwordTriggerAt = 0L
+    private val backoffStepsMs = longArrayOf(600L, 1500L, 3000L)
+    private var errorBackoffIndex = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -71,28 +96,36 @@ class AssistantForegroundService : Service() {
             ACTION_UPDATE_CONFIG -> {
                 loadHotwordPrefs()
                 if (hotwordDesired && hasMicPermission()) {
+                    errorBackoffIndex = 0
                     updateNotification("Trợ lý đang nghe OK trợ lý")
                     scheduleRecognizerStart(180L)
                 }
             }
             ACTION_START_HOTWORD, ACTION_ENABLE_FROM_TILE -> {
+                val fromTile = intent.action == ACTION_ENABLE_FROM_TILE
                 loadHotwordPrefs()
                 if (!hasMicPermission()) {
                     hotwordDesired = false
                     isHotwordActive = false
+                    setHotwordEnabledPref(this, false, syncTile = true)
                     updateNotification("Chưa có quyền Mic - Bấm để cấp quyền")
                     eventCallback?.invoke("mic_permission_required", mapOf("reason" to "hotword"))
                 } else {
                     hotwordDesired = true
                     pausedForForegroundSpeech = false
+                    errorBackoffIndex = 0
+                    setHotwordEnabledPref(this, true, syncTile = !fromTile)
                     updateNotification("Trợ lý đang nghe OK trợ lý")
                     scheduleRecognizerStart(150L)
                 }
             }
             ACTION_STOP_HOTWORD, ACTION_DISABLE_FROM_TILE -> {
+                val fromTile = intent.action == ACTION_DISABLE_FROM_TILE
                 hotwordDesired = false
                 isHotwordActive = false
                 pausedForForegroundSpeech = false
+                errorBackoffIndex = 0
+                setHotwordEnabledPref(this, false, syncTile = !fromTile)
                 stopRecognizerNow()
                 setOverlayListening(false)
                 updateNotification("Trợ Lý đang tạm tắt Mic")
@@ -103,13 +136,16 @@ class AssistantForegroundService : Service() {
             }
             ACTION_RESUME_AFTER_SPEECH -> {
                 pausedForForegroundSpeech = false
+                loadHotwordPrefs()
                 if (hotwordDesired && hasMicPermission()) {
+                    errorBackoffIndex = 0
                     scheduleRecognizerStart(320L)
                 }
             }
             else -> {
                 loadHotwordPrefs()
                 if (hotwordDesired && hasMicPermission() && !pausedForForegroundSpeech) {
+                    errorBackoffIndex = 0
                     updateNotification("Trợ lý đang nghe OK trợ lý")
                     scheduleRecognizerStart(250L)
                 }
@@ -128,7 +164,17 @@ class AssistantForegroundService : Service() {
             .lowercase()
             .trim()
         lockscreenEnabled = prefs.getBoolean("lockscreen_assistant", true)
-        hotwordDesired = prefs.getBoolean(AssistantQuickSettingsTileService.KEY_ASSISTANT_TILE_ENABLED, false)
+        val hasSeparateFlag = prefs.contains(KEY_HOTWORD_ENABLED)
+        val tileEnabled = prefs.getBoolean(AssistantQuickSettingsTileService.KEY_ASSISTANT_TILE_ENABLED, false)
+        hotwordDesired = if (hasSeparateFlag) {
+            prefs.getBoolean(KEY_HOTWORD_ENABLED, false)
+        } else {
+            tileEnabled
+        }
+        if (hasSeparateFlag && tileEnabled != hotwordDesired) {
+            prefs.edit().putBoolean(AssistantQuickSettingsTileService.KEY_ASSISTANT_TILE_ENABLED, hotwordDesired).apply()
+            AssistantQuickSettingsTileService.refreshTile(this)
+        }
     }
 
     private fun normalizeDiacritics(input: String): String {
@@ -226,6 +272,7 @@ class AssistantForegroundService : Service() {
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     isHotwordActive = true
+                    errorBackoffIndex = 0
                     eventCallback?.invoke("hotword_status", mapOf("active" to true))
                 }
 
@@ -241,21 +288,24 @@ class AssistantForegroundService : Service() {
                 override fun onError(error: Int) {
                     isHotwordActive = false
                     if (!hotwordDesired || pausedForForegroundSpeech) return
-                    val delay = when (error) {
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT -> 650L
-                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 300L
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
-                            hotwordDesired = false
-                            eventCallback?.invoke("mic_permission_required", mapOf("reason" to "insufficient_permissions"))
-                            return
-                        }
-                        else -> 1100L
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        hotwordDesired = false
+                        setHotwordEnabledPref(this@AssistantForegroundService, false, syncTile = true)
+                        eventCallback?.invoke("mic_permission_required", mapOf("reason" to "insufficient_permissions"))
+                        return
                     }
+                    val delay = backoffStepsMs[errorBackoffIndex.coerceIn(0, backoffStepsMs.lastIndex)]
+                    errorBackoffIndex = (errorBackoffIndex + 1).coerceAtMost(backoffStepsMs.lastIndex)
+                    eventCallback?.invoke(
+                        "hotword_status",
+                        mapOf("active" to false, "error" to error, "retryDelayMs" to delay)
+                    )
                     scheduleRecognizerStart(delay)
                 }
 
                 override fun onResults(results: Bundle?) {
                     isHotwordActive = false
+                    errorBackoffIndex = 0
                     val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val heard = list?.firstOrNull()?.trim() ?: ""
                     if (heard.isNotEmpty() && isHotwordMatch(heard)) {
@@ -263,15 +313,18 @@ class AssistantForegroundService : Service() {
                         return
                     }
                     if (hotwordDesired && !pausedForForegroundSpeech) {
-                        scheduleRecognizerStart(260L)
+                        scheduleRecognizerStart(backoffStepsMs[0])
                     }
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
                     val list = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val heard = list?.firstOrNull()?.trim() ?: ""
-                    if (heard.isNotEmpty() && isHotwordMatch(heard)) {
-                        triggerWakeFromHotword(heard)
+                    if (heard.isNotEmpty()) {
+                        errorBackoffIndex = 0
+                        if (isHotwordMatch(heard)) {
+                            triggerWakeFromHotword(heard)
+                        }
                     }
                 }
 
@@ -292,7 +345,9 @@ class AssistantForegroundService : Service() {
             } catch (_: Exception) {
                 isHotwordActive = false
                 if (hotwordDesired && !pausedForForegroundSpeech) {
-                    scheduleRecognizerStart(1200L)
+                    val delay = backoffStepsMs[errorBackoffIndex.coerceIn(0, backoffStepsMs.lastIndex)]
+                    errorBackoffIndex = (errorBackoffIndex + 1).coerceAtMost(backoffStepsMs.lastIndex)
+                    scheduleRecognizerStart(delay)
                 }
             }
         }
@@ -317,6 +372,24 @@ class AssistantForegroundService : Service() {
         }
     }
 
+    private fun startOverlayServiceSafely(overlayIntent: Intent): Boolean {
+        if (!Settings.canDrawOverlays(this)) {
+            updateNotification("Chưa có quyền Overlay — Bấm Cài đặt để bật bong bóng nổi")
+            eventCallback?.invoke("overlay_permission_required", mapOf("reason" to "hotword_overlay"))
+            return false
+        }
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(overlayIntent)
+            } else {
+                startService(overlayIntent)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun triggerWakeFromHotword(matchedPhrase: String) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastHotwordTriggerAt < 2500L) return
@@ -326,16 +399,19 @@ class AssistantForegroundService : Service() {
         stopRecognizerNow()
         vibrateLight()
 
-        try {
-            val island = Intent(this, FloatingBubbleService::class.java).apply {
-                action = FloatingBubbleService.ACTION_SHOW_MUSIC_ISLAND
-                putExtra("title", "Dạ em nghe • Nói lệnh trong 10s")
-                putExtra("playing", true)
-            }
-            startService(island)
-            setOverlayListening(true)
-        } catch (_: Exception) {
+        val bubbleIntent = Intent(this, FloatingBubbleService::class.java).apply {
+            action = FloatingBubbleService.ACTION_SHOW
+            putExtra("listening", true)
         }
+        startOverlayServiceSafely(bubbleIntent)
+
+        val islandIntent = Intent(this, FloatingBubbleService::class.java).apply {
+            action = FloatingBubbleService.ACTION_SHOW_MUSIC_ISLAND
+            putExtra("title", "Dạ em nghe • Nói lệnh trong 10s")
+            putExtra("playing", true)
+        }
+        startOverlayServiceSafely(islandIntent)
+        setOverlayListening(true)
 
         if (lockscreenEnabled) {
             wakeScreenAndShowApp()
@@ -356,9 +432,11 @@ class AssistantForegroundService : Service() {
     private fun wakeScreenAndShowApp() {
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val partial = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TroLyLiquid3D::WakeTriggerCpu")
+            partial.acquire(8000L)
             @Suppress("DEPRECATION")
             val screenLock = pm.newWakeLock(
-                PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
                 "TroLyLiquid3D::ScreenWake"
             )
             screenLock.acquire(8000L)
@@ -367,7 +445,7 @@ class AssistantForegroundService : Service() {
 
         try {
             val appIntent = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra("open_tab", 3)
                 putExtra("hotword_triggered", true)
             }
@@ -377,14 +455,11 @@ class AssistantForegroundService : Service() {
     }
 
     private fun setOverlayListening(listening: Boolean) {
-        try {
-            val intent = Intent(this, FloatingBubbleService::class.java).apply {
-                action = FloatingBubbleService.ACTION_SET_LISTENING
-                putExtra("listening", listening)
-            }
-            startService(intent)
-        } catch (_: Exception) {
+        val intent = Intent(this, FloatingBubbleService::class.java).apply {
+            action = FloatingBubbleService.ACTION_SET_LISTENING
+            putExtra("listening", listening)
         }
+        startOverlayServiceSafely(intent)
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
