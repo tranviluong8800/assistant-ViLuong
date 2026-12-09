@@ -18,12 +18,19 @@ class AssistantQuickSettingsTileService : TileService() {
 
         fun isAssistantEnabled(context: Context): Boolean {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            return prefs.getBoolean(KEY_ASSISTANT_TILE_ENABLED, false)
+            return if (prefs.contains(AssistantForegroundService.KEY_HOTWORD_ENABLED)) {
+                prefs.getBoolean(AssistantForegroundService.KEY_HOTWORD_ENABLED, false)
+            } else {
+                prefs.getBoolean(KEY_ASSISTANT_TILE_ENABLED, false)
+            }
         }
 
         fun setAssistantEnabled(context: Context, enabled: Boolean) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            prefs.edit().putBoolean(KEY_ASSISTANT_TILE_ENABLED, enabled).apply()
+            prefs.edit()
+                .putBoolean(KEY_ASSISTANT_TILE_ENABLED, enabled)
+                .putBoolean(AssistantForegroundService.KEY_HOTWORD_ENABLED, enabled)
+                .apply()
             refreshTile(context)
         }
 
@@ -72,6 +79,7 @@ class AssistantQuickSettingsTileService : TileService() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putBoolean(KEY_ASSISTANT_TILE_ENABLED, nextEnabled)
+            .putBoolean(AssistantForegroundService.KEY_HOTWORD_ENABLED, nextEnabled)
             .putBoolean(KEY_QS_TILE_ADDED, true)
             .apply()
 
