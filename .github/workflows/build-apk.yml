@@ -37,7 +37,7 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Install Android SDK 36 & Normalize Gradle
+      - name: Normalize Gradle, Pin androidx.core & Force SDK 35
         run: |
           grep -q "gradle-9.6.0-bin.zip" android/gradle/wrapper/gradle-wrapper.properties
           ! grep -qE "gradle-8\.7|gradle-9\.8\.2" android/gradle/wrapper/gradle-wrapper.properties
@@ -57,7 +57,7 @@ jobs:
 
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;35.0.0" >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" >/dev/null 2>&1 || true
           fi
 
           if [ -f android/settings.gradle ]; then
@@ -70,9 +70,9 @@ jobs:
           buildscript {
               ext {
                   minSdkVersion = 23
-                  compileSdkVersion = 36
-                  targetSdkVersion = 36
-                  androidxActivityVersion = '1.13.0'
+                  compileSdkVersion = 35
+                  targetSdkVersion = 35
+                  androidxActivityVersion = '1.9.3'
                   androidxAppCompatVersion = '1.7.0'
                   androidxCoordinatorLayoutVersion = '1.2.0'
                   androidxCoreSplashScreenVersion = '1.0.1'
@@ -89,14 +89,14 @@ jobs:
                   gradlePluginPortal()
               }
               dependencies {
-                  classpath 'com.android.tools.build:gradle:8.9.1'
+                  classpath 'com.android.tools.build:gradle:8.7.3'
                   classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'
               }
           }
 
           plugins {
-              id 'com.android.application' version '8.9.1' apply false
-              id 'com.android.library' version '8.9.1' apply false
+              id 'com.android.application' version '8.7.3' apply false
+              id 'com.android.library' version '8.7.3' apply false
               id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
           }
 
@@ -110,6 +110,14 @@ jobs:
                   mavenCentral()
                   gradlePluginPortal()
               }
+              configurations.all {
+                  resolutionStrategy {
+                      force 'androidx.core:core:1.15.0'
+                      force 'androidx.core:core-ktx:1.15.0'
+                      force 'androidx.activity:activity:1.9.3'
+                      force 'androidx.activity:activity-ktx:1.9.3'
+                  }
+              }
           }
 
           task clean(type: Delete) {
@@ -119,7 +127,7 @@ jobs:
 
           touch android/gradle.properties
           if ! grep -q "android.suppressUnsupportedCompileSdk" android/gradle.properties; then
-            echo "android.suppressUnsupportedCompileSdk=36,37" >> android/gradle.properties
+            echo "android.suppressUnsupportedCompileSdk=35,36,37" >> android/gradle.properties
           fi
 
           python3 - << 'PY'
@@ -130,12 +138,12 @@ jobs:
               if p.exists():
                   roots.append(p)
 
-          pattern = re.compile(r'\b(compileSdk|compileSdkVersion|targetSdk|targetSdkVersion)\b(\s*=?\s*)(35|37)')
+          pattern = re.compile(r'\b(compileSdk|compileSdkVersion|targetSdk|targetSdkVersion)\b(\s*=?\s*)(36|37)')
           for root in roots:
               for f in root.rglob("*"):
                   if f.suffix in (".gradle", ".kts") and f.is_file():
                       text = f.read_text(encoding="utf-8", errors="ignore")
-                      new_text, count = pattern.subn(lambda m: f"{m.group(1)}{m.group(2)}36", text)
+                      new_text, count = pattern.subn(lambda m: f"{m.group(1)}{m.group(2)}35", text)
                       if count:
                           f.write_text(new_text, encoding="utf-8")
                           print(f"Updated {f} ({count} replacements)")
