@@ -398,12 +398,12 @@ private class LiquidGlassBubbleView(context: Context) : View(context) {
             val notes = arrayOf("♪", "♫", "♬")
             for (i in notes.indices) {
                 val t = (phase + i * 0.33f) % 1f
-                val x = (cx - coreRadius * 1.55f) + t * (coreRadius * 3.1f)
-                val y = cy + sin(t * PI * 2.0 + i).toFloat() * (coreRadius * 0.75f)
+                val noteX: Float = (cx - coreRadius * 1.55f) + t * (coreRadius * 3.1f)
+                val noteY: Float = cy + sin(t * PI * 2.0 + i).toFloat() * (coreRadius * 0.75f)
                 val scaleAlpha = (sin(t * PI) * 255).toInt().coerceIn(0, 255)
                 notePaint.color = ringColors[(i + 1) % ringColors.size]
                 notePaint.alpha = scaleAlpha
-                canvas.drawText(notes[i], x, y, notePaint)
+                canvas.drawText(notes[i], noteX, noteY, notePaint)
             }
         }
     }
