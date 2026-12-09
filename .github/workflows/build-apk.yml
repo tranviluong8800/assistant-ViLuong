@@ -42,26 +42,59 @@ jobs:
           grep -q "gradle-9.6.0-bin.zip" android/gradle/wrapper/gradle-wrapper.properties
           ! grep -qE "gradle-8\.7|gradle-9\.8\.2" android/gradle/wrapper/gradle-wrapper.properties
 
-          # Đảm bảo pluginManagement trong settings.gradle có google() và gradlePluginPortal()
           if [ -f android/settings.gradle ]; then
             if ! grep -q "pluginManagement" android/settings.gradle; then
               printf "pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }\n}\n\n" | cat - android/settings.gradle > /tmp/settings.gradle && mv /tmp/settings.gradle android/settings.gradle
             fi
           fi
 
-          # Đảm bảo android/build.gradle khai báo đúng plugin com.android.application kèm version và repositories
-          if head -n 5 android/build.gradle | grep -q "com.android.application"; then
-            cat << 'EOF' > android/build.gradle
+          if [ -f android/variables.gradle ]; then
+            apply from: 'variables.gradle'
+          fi
+
+          cat << 'EOF' > android/build.gradle
+          buildscript {
+              ext {
+                  minSdkVersion = 23
+                  compileSdkVersion = 35
+                  targetSdkVersion = 35
+                  androidxActivityVersion = '1.9.3'
+                  androidxAppCompatVersion = '1.7.0'
+                  androidxCoordinatorLayoutVersion = '1.2.0'
+                  androidxCoreSplashScreenVersion = '1.0.1'
+                  androidxWebkitVersion = '1.12.1'
+                  junitVersion = '4.13.2'
+                  androidxJunitVersion = '1.2.1'
+                  androidxEspressoCoreVersion = '3.6.1'
+                  coreSplashScreenVersion = '1.0.1'
+                  cordovaAndroidVersion = '10.1.1'
+              }
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.7.3'
+                  classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'
+              }
+          }
+
           plugins {
               id 'com.android.application' version '8.7.3' apply false
               id 'com.android.library' version '8.7.3' apply false
               id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
           }
 
+          if (file('variables.gradle').exists()) {
+              apply from: 'variables.gradle'
+          }
+
           allprojects {
               repositories {
                   google()
                   mavenCentral()
+                  gradlePluginPortal()
               }
           }
 
@@ -69,6 +102,11 @@ jobs:
               delete rootProject.buildDir
           }
           EOF
+
+          if [ -f android/app/build.gradle ]; then
+            if ! grep -qE "compileSdk\b|compileSdkVersion\b" android/app/build.gradle; then
+              sed -i 's/android {/android {\n    compileSdk 35/' android/app/build.gradle
+            fi
           fi
 
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g"
