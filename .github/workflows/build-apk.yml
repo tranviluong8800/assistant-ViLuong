@@ -37,7 +37,7 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Install Android SDK 37 & Normalize Gradle / SDK 35
+      - name: Install Android SDK 35 & Normalize Gradle
         run: |
           grep -q "gradle-9.6.0-bin.zip" android/gradle/wrapper/gradle-wrapper.properties
           ! grep -qE "gradle-8\.7|gradle-9\.8\.2" android/gradle/wrapper/gradle-wrapper.properties
@@ -56,8 +56,8 @@ jobs:
           done
 
           if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37" "platforms;android-35" "build-tools;35.0.0"
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
           else
             echo "sdkmanager not found under $SDK_ROOT"
           fi
@@ -119,7 +119,7 @@ jobs:
           }
           EOF
 
-          find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) | xargs -r sed -i -E 's/(compileSdk|compileSdkVersion|targetSdk|targetSdkVersion)(\s*=|\s+)37/\1\2 35/g'
+          find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) | xargs -r sed -i -E 's/(compileSdk|compileSdkVersion|targetSdk|targetSdkVersion)(\s*=|\s+)3[6-9]/\1\2 35/g'
 
           if [ -f android/app/build.gradle ]; then
             if ! grep -qE "compileSdk\b|compileSdkVersion\b" android/app/build.gradle; then
