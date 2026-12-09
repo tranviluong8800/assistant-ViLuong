@@ -42,9 +42,24 @@ jobs:
           grep -q "gradle-9.6.0-bin.zip" android/gradle/wrapper/gradle-wrapper.properties
           ! grep -qE "gradle-8\.7|gradle-9\.8\.2" android/gradle/wrapper/gradle-wrapper.properties
 
-          if command -v sdkmanager >/dev/null 2>&1; then
-            yes | sdkmanager --licenses >/dev/null 2>&1 || true
-            sdkmanager "platforms;android-37" "platforms;android-35" "build-tools;35.0.0" >/dev/null 2>&1 || true
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using SDK_ROOT=$SDK_ROOT"
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+            "$(command -v sdkmanager 2>/dev/null || true)"; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37" "platforms;android-35" "build-tools;35.0.0"
+          else
+            echo "sdkmanager not found under $SDK_ROOT"
           fi
 
           if [ -f android/settings.gradle ]; then
@@ -104,11 +119,9 @@ jobs:
           }
           EOF
 
+          find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) | xargs -r sed -i -E 's/(compileSdk|compileSdkVersion|targetSdk|targetSdkVersion)(\s*=|\s+)37/\1\2 35/g'
+
           if [ -f android/app/build.gradle ]; then
-            sed -i 's/compileSdk\s*=\?\s*37/compileSdk 35/g' android/app/build.gradle
-            sed -i 's/compileSdkVersion\s*=\?\s*37/compileSdkVersion 35/g' android/app/build.gradle
-            sed -i 's/targetSdk\s*=\?\s*37/targetSdk 35/g' android/app/build.gradle
-            sed -i 's/targetSdkVersion\s*=\?\s*37/targetSdkVersion 35/g' android/app/build.gradle
             if ! grep -qE "compileSdk\b|compileSdkVersion\b" android/app/build.gradle; then
               sed -i 's/android {/android {\n    compileSdk 35/' android/app/build.gradle
             fi
