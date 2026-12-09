@@ -48,10 +48,6 @@ jobs:
             fi
           fi
 
-          if [ -f android/variables.gradle ]; then
-            apply from: 'variables.gradle'
-          fi
-
           cat << 'EOF' > android/build.gradle
           buildscript {
               ext {
