@@ -37,10 +37,15 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Enforce Gradle 9.6.0, Java 17, Fix AGP Plugin & ProGuard
+      - name: Install Android SDK 37 & Normalize Gradle / SDK 35
         run: |
           grep -q "gradle-9.6.0-bin.zip" android/gradle/wrapper/gradle-wrapper.properties
           ! grep -qE "gradle-8\.7|gradle-9\.8\.2" android/gradle/wrapper/gradle-wrapper.properties
+
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses >/dev/null 2>&1 || true
+            sdkmanager "platforms;android-37" "platforms;android-35" "build-tools;35.0.0" >/dev/null 2>&1 || true
+          fi
 
           if [ -f android/settings.gradle ]; then
             if ! grep -q "pluginManagement" android/settings.gradle; then
@@ -100,6 +105,10 @@ jobs:
           EOF
 
           if [ -f android/app/build.gradle ]; then
+            sed -i 's/compileSdk\s*=\?\s*37/compileSdk 35/g' android/app/build.gradle
+            sed -i 's/compileSdkVersion\s*=\?\s*37/compileSdkVersion 35/g' android/app/build.gradle
+            sed -i 's/targetSdk\s*=\?\s*37/targetSdk 35/g' android/app/build.gradle
+            sed -i 's/targetSdkVersion\s*=\?\s*37/targetSdkVersion 35/g' android/app/build.gradle
             if ! grep -qE "compileSdk\b|compileSdkVersion\b" android/app/build.gradle; then
               sed -i 's/android {/android {\n    compileSdk 35/' android/app/build.gradle
             fi
