@@ -37,30 +37,10 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Install Android SDK 35 & Normalize Gradle
+      - name: Normalize Gradle & Force SDK 35
         run: |
           grep -q "gradle-9.6.0-bin.zip" android/gradle/wrapper/gradle-wrapper.properties
           ! grep -qE "gradle-8\.7|gradle-9\.8\.2" android/gradle/wrapper/gradle-wrapper.properties
-
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "Using SDK_ROOT=$SDK_ROOT"
-          SDKMANAGER=""
-          for candidate in \
-            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
-            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
-            "$(command -v sdkmanager 2>/dev/null || true)"; do
-            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
-              SDKMANAGER="$candidate"
-              break
-            fi
-          done
-
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
-          else
-            echo "sdkmanager not found under $SDK_ROOT"
-          fi
 
           if [ -f android/settings.gradle ]; then
             if ! grep -q "pluginManagement" android/settings.gradle; then
@@ -119,13 +99,29 @@ jobs:
           }
           EOF
 
-          find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) | xargs -r sed -i -E 's/(compileSdk|compileSdkVersion|targetSdk|targetSdkVersion)(\s*=|\s+)3[6-9]/\1\2 35/g'
-
-          if [ -f android/app/build.gradle ]; then
-            if ! grep -qE "compileSdk\b|compileSdkVersion\b" android/app/build.gradle; then
-              sed -i 's/android {/android {\n    compileSdk 35/' android/app/build.gradle
-            fi
+          touch android/gradle.properties
+          if ! grep -q "android.suppressUnsupportedCompileSdk" android/gradle.properties; then
+            echo "android.suppressUnsupportedCompileSdk=35,36,37" >> android/gradle.properties
           fi
+
+          python3 - << 'PY'
+          import pathlib, re
+
+          roots = [pathlib.Path("android")]
+          for p in [pathlib.Path("node_modules/@capacitor"), pathlib.Path("node_modules/@capacitor-community")]:
+              if p.exists():
+                  roots.append(p)
+
+          pattern = re.compile(r'\b(compileSdk|compileSdkVersion|targetSdk|targetSdkVersion)\b(\s*=?\s*)(3[6-9])')
+          for root in roots:
+              for f in root.rglob("*"):
+                  if f.suffix in (".gradle", ".kts") and f.is_file():
+                      text = f.read_text(encoding="utf-8", errors="ignore")
+                      new_text, count = pattern.subn(lambda m: f"{m.group(1)}{m.group(2)}35", text)
+                      if count:
+                          f.write_text(new_text, encoding="utf-8")
+                          print(f"Updated {f} ({count} replacements)")
+          PY
 
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g"
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i 's/getDefaultProguardFile("proguard-android.txt")/getDefaultProguardFile("proguard-android-optimize.txt")/g'
