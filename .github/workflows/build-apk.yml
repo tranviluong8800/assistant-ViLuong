@@ -147,7 +147,7 @@ jobs:
                       if count:
                           f.write_text(new_text, encoding="utf-8")
                           print(f"Updated {f} ({count} replacements)")
-PY
+          PY
 
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g"
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i 's/getDefaultProguardFile("proguard-android.txt")/getDefaultProguardFile("proguard-android-optimize.txt")/g'
@@ -171,7 +171,6 @@ PY
           raw = raw.replace("</manifest>vider>", "</provider>")
           raw = re.sub(r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)', '&amp;', raw)
 
-          # Cắt bỏ phần rác dư sau thẻ </manifest> đầu tiên (nếu có)
           end_tag = "</manifest>"
           first_end = raw.find(end_tag)
           if first_end != -1:
@@ -190,7 +189,7 @@ PY
               for idx in range(start, end):
                   print(f"{idx + 1}: {lines[idx]}")
               raise
-PY
+          PY
 
       - name: Build Android Debug APK
         run: |
