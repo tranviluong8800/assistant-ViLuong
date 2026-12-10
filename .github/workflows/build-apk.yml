@@ -37,7 +37,7 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Normalize Gradle, Pin androidx.core & Force SDK 35
+      - name: Normalize Gradle, Java 17, Pin androidx.core & Force SDK 35
         run: |
           grep -q "gradle-9.6.0-bin.zip" android/gradle/wrapper/gradle-wrapper.properties
           ! grep -qE "gradle-8\.7|gradle-9\.8\.2" android/gradle/wrapper/gradle-wrapper.properties
@@ -138,15 +138,20 @@ jobs:
               if p.exists():
                   roots.append(p)
 
-          pattern = re.compile(r'\b(compileSdk|compileSdkVersion|targetSdk|targetSdkVersion)\b(\s*=?\s*)(36|37)')
+          sdk_pat = re.compile(r'\b(compileSdk|compileSdkVersion|targetSdk|targetSdkVersion)\b(\s*=?\s*)(36|37)')
+          java_ver_pat = re.compile(r'\bJavaVersion\.VERSION_21\b')
+          java_num_pat = re.compile(r'\b(sourceCompatibility|targetCompatibility|jvmTarget)\b(\s*=?\s*)(["\']?)21\3')
+
           for root in roots:
               for f in root.rglob("*"):
                   if f.suffix in (".gradle", ".kts") and f.is_file():
                       text = f.read_text(encoding="utf-8", errors="ignore")
-                      new_text, count = pattern.subn(lambda m: f"{m.group(1)}{m.group(2)}35", text)
-                      if count:
+                      new_text = sdk_pat.sub(lambda m: f"{m.group(1)}{m.group(2)}35", text)
+                      new_text = java_ver_pat.sub("JavaVersion.VERSION_17", new_text)
+                      new_text = java_num_pat.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(3)}17{m.group(3)}", new_text)
+                      if new_text != text:
                           f.write_text(new_text, encoding="utf-8")
-                          print(f"Updated {f} ({count} replacements)")
+                          print(f"Updated {f}")
           PY
 
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g"
@@ -171,7 +176,6 @@ jobs:
           raw = raw.replace("</manifest>vider>", "</provider>")
           raw = re.sub(r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)', '&amp;', raw)
 
-          # Lọc bỏ các thẻ đóng lẻ/lặp sau </application> trước khi đóng </manifest>
           lines = raw.splitlines()
           cleaned_lines = []
           seen_app_close = False
