@@ -294,6 +294,39 @@ jobs:
               raise
           PY
 
+      - name: Fix FloatingBubbleService.kt lines 20-21
+        run: |
+          python3 - << 'PY'
+          import pathlib
+
+          candidates = [
+              pathlib.Path("android/app/src/main/kotlin/com/troly/liquid3d/FloatingBubbleService.kt"),
+              pathlib.Path("android/app/src/main/java/com/troly/liquid3d/FloatingBubbleService.kt"),
+          ]
+          target = next((p for p in candidates if p.exists()), None)
+          if not target:
+              print("FloatingBubbleService.kt not found in standard paths")
+              raise SystemExit(1)
+
+          lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+          if lines and lines[0].startswith("Package "):
+              lines[0] = "package " + lines[0][len("Package "):]
+
+          cleaned = []
+          for idx, line in enumerate(lines, start=1):
+              s = line.strip()
+              if idx in (19, 20, 21, 22) and (s.startswith("x ") or s.startswith("x=") or s.startswith("y ") or s.startswith("y=")):
+                  print(f"Removed stray line {idx}: {line}")
+                  continue
+              cleaned.append(line)
+
+          target.write_text("\n".join(cleaned) + "\n", encoding="utf-8")
+          print(f"--- Lines 15..25 of {target} ---")
+          new_lines = target.read_text(encoding="utf-8").splitlines()
+          for i in range(max(0, 14), min(len(new_lines), 25)):
+              print(f"{i+1}: {new_lines[i]}")
+          PY
+
       - name: Build Android Debug APK
         run: |
           chmod +x android/gradlew
