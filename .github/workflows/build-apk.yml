@@ -171,23 +171,41 @@ jobs:
           raw = raw.replace("</manifest>vider>", "</provider>")
           raw = re.sub(r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)', '&amp;', raw)
 
-          end_tag = "</manifest>"
-          first_end = raw.find(end_tag)
-          if first_end != -1:
-              raw = raw[:first_end + len(end_tag)]
+          # Lọc bỏ các thẻ đóng lẻ/lặp sau </application> trước khi đóng </manifest>
+          lines = raw.splitlines()
+          cleaned_lines = []
+          seen_app_close = False
+          for line in lines:
+              s = line.strip()
+              if s == "</application>":
+                  if not seen_app_close:
+                      seen_app_close = True
+                      cleaned_lines.append(line)
+                  continue
+              if seen_app_close and s in ("</provider>", "</manifest>"):
+                  continue
+              cleaned_lines.append(line)
 
-          manifest_path.write_text(raw, encoding="utf-8")
+          if seen_app_close:
+              cleaned_lines.append("</manifest>")
+
+          fixed_text = "\n".join(cleaned_lines)
+          first_end = fixed_text.find("</manifest>")
+          if first_end != -1:
+              fixed_text = fixed_text[:first_end + len("</manifest>")]
+
+          manifest_path.write_text(fixed_text + "\n", encoding="utf-8")
 
           try:
               ET.parse(manifest_path)
               print("AndroidManifest.xml XML syntax is valid.")
           except ET.ParseError as e:
               print("XML ParseError in AndroidManifest.xml:", e)
-              lines = manifest_path.read_text(encoding="utf-8", errors="replace").splitlines()
+              err_lines = manifest_path.read_text(encoding="utf-8", errors="replace").splitlines()
               start = max(0, (e.position[0] or 1) - 6)
-              end = min(len(lines), (e.position[0] or 1) + 5)
+              end = min(len(err_lines), (e.position[0] or 1) + 5)
               for idx in range(start, end):
-                  print(f"{idx + 1}: {lines[idx]}")
+                  print(f"{idx + 1}: {err_lines[idx]}")
               raise
           PY
 
