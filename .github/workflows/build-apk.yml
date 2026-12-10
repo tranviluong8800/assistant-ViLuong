@@ -162,6 +162,30 @@ jobs:
           grep -q "AssistantForegroundService" android/app/src/main/AndroidManifest.xml
           test -f android/app/src/main/assets/public/index.html
 
+          python3 - << 'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+
+          manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          raw = manifest_path.read_text(encoding="utf-8", errors="replace")
+
+          # Thoát các ký tự & chưa hợp lệ thành &amp;
+          fixed = re.sub(r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)', '&amp;', raw)
+          if fixed != raw:
+              manifest_path.write_text(fixed, encoding="utf-8")
+              print("Escaped raw '&' in AndroidManifest.xml")
+
+          try:
+              ET.parse(manifest_path)
+              print("AndroidManifest.xml XML syntax is valid.")
+          except ET.ParseError as e:
+              print("XML ParseError in AndroidManifest.xml:", e)
+              lines = manifest_path.read_text(encoding="utf-8", errors="replace").splitlines()
+              start = max(0, (e.position[0] or 1) - 6)
+              end = min(len(lines), (e.position[0] or 1) + 5)
+              for idx in range(start, end):
+                  print(f"{idx + 1}: {lines[idx]}")
+              raise
+
       - name: Build Android Debug APK
         run: |
           chmod +x android/gradlew
