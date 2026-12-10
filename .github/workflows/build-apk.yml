@@ -90,14 +90,14 @@ jobs:
               }
               dependencies {
                   classpath 'com.android.tools.build:gradle:8.7.3'
-                  classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24'
+                  classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.20'
               }
           }
 
           plugins {
               id 'com.android.application' version '8.7.3' apply false
               id 'com.android.library' version '8.7.3' apply false
-              id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+              id 'org.jetbrains.kotlin.android' version '2.1.20' apply false
           }
 
           if (file('variables.gradle').exists()) {
@@ -116,10 +116,10 @@ jobs:
                       force 'androidx.core:core-ktx:1.15.0'
                       force 'androidx.activity:activity:1.9.3'
                       force 'androidx.activity:activity-ktx:1.9.3'
-                      force 'org.jetbrains.kotlin:kotlin-stdlib:1.9.24'
-                      force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.24'
-                      force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.24'
-                      force 'org.jetbrains.kotlin:kotlin-stdlib-common:1.9.24'
+                      force 'org.jetbrains.kotlin:kotlin-stdlib:2.1.20'
+                      force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.1.20'
+                      force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.20'
+                      force 'org.jetbrains.kotlin:kotlin-stdlib-common:2.1.20'
                   }
               }
           }
@@ -159,6 +159,7 @@ jobs:
               }
               kotlinOptions {
                   jvmTarget = '17'
+                  freeCompilerArgs += ['-Xskip-metadata-version-check']
               }
               buildTypes {
                   release {
@@ -170,7 +171,7 @@ jobs:
 
           dependencies {
               implementation fileTree(include: ['*.jar'], dir: 'libs')
-              implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.24"
+              implementation "org.jetbrains.kotlin:kotlin-stdlib:2.1.20"
               implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
               implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
               implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
@@ -188,6 +189,7 @@ jobs:
                   }
                   kotlinOptions {
                       jvmTarget = '17'
+                      freeCompilerArgs += ['-Xskip-metadata-version-check']
                   }
               }
           }
