@@ -147,7 +147,7 @@ jobs:
                       if count:
                           f.write_text(new_text, encoding="utf-8")
                           print(f"Updated {f} ({count} replacements)")
-          PY
+PY
 
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g"
           find android node_modules/@capacitor* node_modules/@capacitor-community -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) 2>/dev/null | xargs -r sed -i 's/getDefaultProguardFile("proguard-android.txt")/getDefaultProguardFile("proguard-android-optimize.txt")/g'
@@ -168,11 +168,16 @@ jobs:
           manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           raw = manifest_path.read_text(encoding="utf-8", errors="replace")
 
-          # Thoát các ký tự & chưa hợp lệ thành &amp;
-          fixed = re.sub(r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)', '&amp;', raw)
-          if fixed != raw:
-              manifest_path.write_text(fixed, encoding="utf-8")
-              print("Escaped raw '&' in AndroidManifest.xml")
+          raw = raw.replace("</manifest>vider>", "</provider>")
+          raw = re.sub(r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)', '&amp;', raw)
+
+          # Cắt bỏ phần rác dư sau thẻ </manifest> đầu tiên (nếu có)
+          end_tag = "</manifest>"
+          first_end = raw.find(end_tag)
+          if first_end != -1:
+              raw = raw[:first_end + len(end_tag)]
+
+          manifest_path.write_text(raw, encoding="utf-8")
 
           try:
               ET.parse(manifest_path)
@@ -185,6 +190,7 @@ jobs:
               for idx in range(start, end):
                   print(f"{idx + 1}: {lines[idx]}")
               raise
+PY
 
       - name: Build Android Debug APK
         run: |
